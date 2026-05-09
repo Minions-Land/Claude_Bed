@@ -1,1 +1,12 @@
 .superpowers/
+bin/
+/tmp/
+*.log
+
+# Go build artifacts
+*.exe
+*.test
+*.prof
+
+# macOS
+.DS_Store

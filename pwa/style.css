@@ -1,0 +1,48 @@
+:root { color-scheme: dark; --bg: #0a0a0a; --fg: #e5e5e5; --accent: #2563eb; }
+* { box-sizing: border-box; }
+body, html { margin: 0; height: 100%; background: var(--bg); color: var(--fg); font-family: -apple-system, system-ui, sans-serif; }
+a { color: #60a5fa; text-decoration: none; }
+#root { height: 100%; }
+.page { padding: 16px; height: 100%; overflow: auto; }
+.page h2 { margin-top: 0; }
+.row { background: #171717; border-radius: 12px; padding: 14px 16px; margin-bottom: 10px; cursor: pointer; }
+.row.empty { opacity: 0.5; cursor: default; }
+.row-title { font-weight: 600; }
+.row-sub { font-size: 12px; color: #a3a3a3; margin-top: 4px; }
+button { background: #262626; color: var(--fg); border: none; padding: 10px 14px; border-radius: 8px; font-size: 14px; cursor: pointer; }
+button.primary { background: var(--accent); }
+.topbar { display: flex; justify-content: space-between; align-items: center; padding: 10px 14px; border-bottom: 1px solid #262626; }
+.term-wrap { flex: 1; min-height: 0; }
+.term-wrap > div { height: 100%; }
+.funckeys { display: flex; gap: 4px; flex-wrap: wrap; padding: 8px; border-top: 1px solid #262626; }
+.funckeys button { padding: 8px 10px; font-size: 12px; }
+.funckeys button.active { background: var(--accent); }
+input.pair-nonce, textarea.pair-nonce { width: 100%; padding: 10px; border-radius: 8px; background: #171717; color: var(--fg); border: 1px solid #262626; font-family: ui-monospace, monospace; font-size: 12px; }
+.fp-line { font-family: ui-monospace, monospace; color: #a3a3a3; font-size: 13px; margin: 8px 0; }
+.segmented { display: inline-flex; background: #171717; border-radius: 8px; padding: 3px; font-size: 12px; }
+.segmented button { background: transparent; padding: 5px 10px; border-radius: 6px; color: #888; }
+.segmented button.on { background: #404040; color: #fff; }
+
+.chat { padding: 14px; overflow-y: auto; flex: 1; min-height: 0; }
+.msg { margin-bottom: 18px; }
+.msg-label { font-size: 11px; color: #6b7280; margin-bottom: 4px; letter-spacing: 0.05em; text-transform: uppercase; }
+.msg-user .msg-body { background: #1e293b; padding: 10px 14px; border-radius: 10px; display: inline-block; }
+.msg-assistant .msg-body { line-height: 1.55; }
+.msg-assistant pre { position: relative; background: #000; border: 1px solid #262626; border-radius: 8px; padding: 10px 12px; overflow-x: auto; }
+.msg-assistant code { font-family: ui-monospace, monospace; font-size: 12.5px; }
+.msg-tool { color: #a3a3a3; font-style: italic; }
+.copy-btn { position: absolute; top: 6px; right: 6px; background: #171717; color: #e5e5e5; padding: 4px 8px; font-size: 11px; border-radius: 4px; border: none; }
+
+.perm-card { background: #2a1810; border: 1px solid #92400e; border-radius: 10px; padding: 12px; margin: 12px 0; }
+.perm-label { font-size: 11px; color: #fbbf24; margin-bottom: 6px; }
+.perm-prompt { font-size: 13px; margin-bottom: 10px; }
+.perm-buttons { display: flex; gap: 6px; flex-wrap: wrap; }
+.perm-buttons button { flex: 1 1 auto; min-width: 60px; padding: 10px; background: #1f1f1f; color: #fff; border-radius: 8px; }
+.perm-buttons button.primary { background: #065f46; }
+.perm-buttons button.picked { outline: 2px solid #22c55e; }
+
+.input-row { display: flex; gap: 8px; padding: 8px 10px; border-top: 1px solid #262626; align-items: center; }
+.input-row input { flex: 1; background: #171717; color: #e5e5e5; border: none; padding: 10px 12px; border-radius: 20px; font-size: 14px; }
+.input-row button { width: 40px; height: 40px; border-radius: 50%; padding: 0; font-size: 16px; }
+#qa-row { display: flex; gap: 6px; padding: 6px 10px 0; overflow-x: auto; }
+#qa-row button { background: #171717; padding: 6px 10px; border-radius: 14px; white-space: nowrap; font-size: 12px; }

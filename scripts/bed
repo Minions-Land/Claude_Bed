@@ -1,0 +1,31 @@
+#!/usr/bin/env bash
+# bed — start a command inside a tmux session visible to bridge-daemon.
+# Usage: bed [-n name] <command> [args...]
+set -e
+
+NAME=""
+while [[ "$#" -gt 0 && "$1" == -* ]]; do
+  case "$1" in
+    -n) NAME="$2"; shift 2 ;;
+    --) shift; break ;;
+    *)  echo "bed: unknown flag $1" >&2; exit 2 ;;
+  esac
+done
+
+if [[ "$#" -eq 0 ]]; then
+  echo "usage: bed [-n name] <command> [args...]" >&2
+  exit 2
+fi
+
+if ! command -v tmux >/dev/null; then
+  echo "bed requires tmux. brew install tmux" >&2
+  exit 1
+fi
+
+if [[ -z "$NAME" ]]; then
+  BASE="$(basename "$PWD")"
+  CMDNAME="$(basename "$1")"
+  NAME="bed-${BASE}-${CMDNAME}"
+fi
+
+exec tmux new-session -A -s "$NAME" -- "$@"

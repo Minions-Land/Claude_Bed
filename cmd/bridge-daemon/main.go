@@ -1,0 +1,142 @@
+package main
+
+import (
+	"context"
+	"crypto/tls"
+	"encoding/json"
+	"fmt"
+	"log"
+	"net"
+	"net/http"
+	"os"
+	"os/signal"
+	"path/filepath"
+	"syscall"
+	"time"
+
+	qrcode "github.com/skip2/go-qrcode"
+
+	"github.com/mjm/iphone-cli-bridge/internal/auth"
+	"github.com/mjm/iphone-cli-bridge/internal/certs"
+	"github.com/mjm/iphone-cli-bridge/internal/pair"
+	"github.com/mjm/iphone-cli-bridge/internal/state"
+	"github.com/mjm/iphone-cli-bridge/internal/ws"
+)
+
+const version = "0.1.0-dev"
+
+func configDir() string {
+	h, _ := os.UserHomeDir()
+	d := filepath.Join(h, ".config", "iphone-cli-bridge")
+	_ = os.MkdirAll(d, 0700)
+	return d
+}
+
+func lanIPs() []string {
+	var out []string
+	ifaces, _ := net.Interfaces()
+	for _, i := range ifaces {
+		if i.Flags&net.FlagLoopback != 0 || i.Flags&net.FlagUp == 0 {
+			continue
+		}
+		addrs, _ := i.Addrs()
+		for _, a := range addrs {
+			if ipn, ok := a.(*net.IPNet); ok {
+				if v4 := ipn.IP.To4(); v4 != nil {
+					out = append(out, v4.String())
+				}
+			}
+		}
+	}
+	return out
+}
+
+func firstLAN() string {
+	ips := lanIPs()
+	if len(ips) > 0 {
+		return ips[0]
+	}
+	return "127.0.0.1"
+}
+
+func main() {
+	fmt.Fprintf(os.Stderr, "bridge-daemon %s\n", version)
+
+	cdir := configDir()
+	stPath := filepath.Join(cdir, "state.json")
+	st, err := state.Load(stPath)
+	if err != nil {
+		log.Fatalf("load state: %v", err)
+	}
+
+	certPath := filepath.Join(cdir, "cert.pem")
+	keyPath := filepath.Join(cdir, "key.pem")
+	if _, err := os.Stat(certPath); os.IsNotExist(err) {
+		hosts := append([]string{"bridge.local", "localhost"}, lanIPs()...)
+		if err := certs.Generate(certPath, keyPath, hosts); err != nil {
+			log.Fatalf("gen cert: %v", err)
+		}
+	}
+	fp, _ := certs.Fingerprint(certPath)
+	log.Printf("cert fingerprint (compare first 12 chars in Safari): %s", fp[:12])
+
+	reg := auth.NewRegistry()
+	pm := pair.NewManager(reg, time.Now)
+
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
+	sm, err := NewTmuxSM(ctx)
+	if err != nil {
+		log.Fatalf("tmux: %v (is tmux installed? brew install tmux)", err)
+	}
+
+	mux := http.NewServeMux()
+	mux.Handle("/ws", ws.NewHandler(reg, sm))
+	mux.HandleFunc("/pair", pm.Handler())
+	mux.HandleFunc("/pair/qr", func(w http.ResponseWriter, r *http.Request) {
+		nonce := pm.IssueNonce(120 * time.Second)
+		payload := map[string]any{
+			"host":  firstLAN(),
+			"port":  st.Port,
+			"nonce": nonce,
+			"fp":    fp,
+		}
+		b, _ := json.Marshal(payload)
+		png, _ := qrcode.Encode(string(b), qrcode.Medium, 512)
+		w.Header().Set("Content-Type", "image/png")
+		_, _ = w.Write(png)
+	})
+	mux.HandleFunc("/pair/json", func(w http.ResponseWriter, r *http.Request) {
+		nonce := pm.IssueNonce(120 * time.Second)
+		payload := map[string]any{
+			"host":  firstLAN(),
+			"port":  st.Port,
+			"nonce": nonce,
+			"fp":    fp,
+		}
+		w.Header().Set("Content-Type", "application/json")
+		_ = json.NewEncoder(w).Encode(payload)
+	})
+	mux.Handle("/", http.FileServer(http.Dir("pwa")))
+
+	addr := fmt.Sprintf("0.0.0.0:%d", st.Port)
+	srv := &http.Server{
+		Addr:      addr,
+		Handler:   mux,
+		TLSConfig: &tls.Config{MinVersion: tls.VersionTLS12},
+	}
+
+	go func() {
+		log.Printf("listening on https://%s", addr)
+		log.Printf("LAN IPs: %v", lanIPs())
+		if err := srv.ListenAndServeTLS(certPath, keyPath); err != http.ErrServerClosed {
+			log.Fatalf("serve: %v", err)
+		}
+	}()
+
+	stop := make(chan os.Signal, 1)
+	signal.Notify(stop, os.Interrupt, syscall.SIGTERM)
+	<-stop
+	log.Println("shutting down")
+	_ = srv.Close()
+}
