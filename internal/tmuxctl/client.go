@@ -38,17 +38,24 @@ type Event struct {
 	Session string
 }
 
-// Dial starts `tmux -C` and begins reading control protocol.
-// If socket is non-empty, uses -S <socket>.
-func Dial(ctx context.Context, socket string) (*Client, error) {
+// Dial starts `tmux -C attach-session -t <target>` and begins reading control
+// protocol. One tmux -C client is attached to exactly one tmux session; the
+// resulting stream of %output messages corresponds to that session's panes.
+//
+// To observe multiple sessions concurrently, call Dial once per session.
+//
+// If target is empty, the client uses `tmux -C attach-session` (attaches to
+// the most recent session, whatever it is — only useful if you have exactly
+// one session).
+func Dial(ctx context.Context, socket, target string) (*Client, error) {
 	args := []string{}
 	if socket != "" {
 		args = append(args, "-S", socket)
 	}
-	args = append(args, "-C", "new-session", "-A", "-D", "-s", "__bridge_ctl")
-	// Use a persistent dummy session as the control anchor; tmux -C requires
-	// a session to attach to. "-A" means attach-or-create, "-D" detaches
-	// other clients which is fine for our own dummy.
+	args = append(args, "-C", "attach-session")
+	if target != "" {
+		args = append(args, "-t", target)
+	}
 	c := exec.CommandContext(ctx, "tmux", args...)
 	stdin, err := c.StdinPipe()
 	if err != nil {

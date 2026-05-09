@@ -26,7 +26,7 @@ func TestListSessions(t *testing.T) {
 		_ = exec.Command("tmux", "-S", socket, "kill-server").Run()
 	})
 
-	c, err := Dial(ctx, socket)
+	c, err := Dial(ctx, socket, "probe")
 	if err != nil {
 		t.Fatal(err)
 	}
