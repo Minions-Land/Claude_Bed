@@ -29,23 +29,24 @@ Anthropic 官方已经有 `claude --remote-control` 能让 iPhone 从 `claude.ai
 - 一套机制桥接 claude、codex、以及任何基于 PTY 的命令行（`bed npm test`、`bed python foo.py` 都行）
 - 自主可控，可以按自己节奏加"权限按钮卡片""代码块高亮""菜单栏"等体验改进
 
-## Features（v1）
+## Features
 
 - ✅ iPhone PWA（Safari → Add to Home Screen），零 App Store、零签名、零每周重装
 - ✅ **Opt-in 可见性**：只有 `bed <cmd>` 启动的会话才会出现在手机上
-- ✅ **Chat 视图**（文本流）+ **Raw 视图**（完整 TUI via `xterm.js`），一键切换
+- ✅ **Chat 视图**（markdown + 代码块 syntax highlight + copy 按钮）+ **Raw 视图**（完整 TUI via `xterm.js`），一键切换
+- ✅ **Pattern Spotter**：识别 claude/codex 的权限弹窗，在 chat 视图里渲染成 Allow/Deny 卡片
 - ✅ **Quick Actions 栏**（continue / yes / no / Esc / `/compact`）
 - ✅ **语音输入**（Web Speech API）
 - ✅ **Raw 视图功能键**：Esc / Tab / 方向键 / `⎈` chord（按一下之后下一个字母变 Ctrl-X）
 - ✅ **断线重连**：指数退避 + tmux scrollback 回放，熄屏/走开/Wi-Fi 抖动都能续上
+- ✅ **Session closed 通知**：你 Mac 上 `tmux kill-session` 之后，iPhone 会立刻弹"会话已结束"并返回列表
+- ✅ **mDNS**：daemon 广播 `bridge.local`，Wi-Fi DHCP 给你换了 IP 也能自动找回来
+- ✅ **网络变化自动 re-announce**：换 Wi-Fi、拔网线、Mac 睡眠唤醒，mDNS 会重新广播
+- ✅ **Launch Agent 一键安装**：`./scripts/install.sh` 之后开机自启
+- ✅ **菜单栏 helper**：Swift 原生 status item，点击 → "Pair new device" → 一键复制配对 JSON
+- ✅ **Service Worker**：Add to Home Screen 后离线也能打开空壳（只是连不上 daemon）
 - ✅ **Bearer Token + 一次性 nonce 配对**，自签 TLS
 - ✅ **仅局域网监听**，不经任何公网
-
-计划中（issues 欢迎）：
-
-- Phase 2 —— Chat 视图 markdown + 代码块 syntax highlighting
-- Phase 3 —— Pattern spotter：识别 claude 的权限弹窗，渲染为底部"允许/拒绝"卡片
-- Phase 5 —— Launch Agent 开机自启、菜单栏 helper、mDNS (`bridge.local`)、Service Worker、`install.sh` 一键安装
 
 ## Quick Start
 
@@ -53,23 +54,32 @@ Anthropic 官方已经有 `claude --remote-control` 能让 iPhone 从 `claude.ai
 
 - macOS（开发在 Apple Silicon，Intel 应该也能工作）
 - tmux（`brew install tmux`）
-- Go 1.22+（构建时用）
+- Go 1.23+（构建时用；`scripts/build.sh` 会自动处理 `goproxy.cn` fallback）
+- Swift 5.9+（如果要用菜单栏 helper，Xcode / Command Line Tools 自带）
 - iPhone，与 Mac 在同一 Wi-Fi
 
-### 构建
+### 一键安装（开机自启 + 菜单栏）
 
 ```bash
 git clone https://github.com/Minions-Land/Claude_Bed.git
 cd Claude_Bed
-./scripts/build.sh
+./scripts/install.sh
 ```
 
-或者手动：
+这会：编译 daemon、安装 `bed` / `bridge-daemon` 到 `~/.local/bin`、装一个 Launch Agent 让它开机自启。
+
+菜单栏 helper 需要单独跑一次让它常驻：
 
 ```bash
-# 如果 proxy.golang.org 连不上，用国内镜像
-export GOPROXY=https://goproxy.cn,direct
-go build -o bin/bridge-daemon ./cmd/bridge-daemon
+cd menubar && swift build -c release
+open .build/release/ClaudeBedMenubar
+```
+
+### 仅构建（不装 Launch Agent）
+
+```bash
+./scripts/build.sh
+./scripts/run.sh    # 启动 daemon 并打印连接信息
 ```
 
 ### 第一次使用
@@ -86,18 +96,16 @@ go build -o bin/bridge-daemon ./cmd/bridge-daemon
 
 在 iPhone 上（同一 Wi-Fi）：
 
-1. Safari 打开 `https://<LAN-IP>:7823/`（不是 http）
+1. Safari 打开 `https://bridge.local:7823/`（如果 mDNS 没跑起来就用 `https://<LAN-IP>:7823/`）
 2. Safari 会报"此连接不是专用连接" → 点 **显示详细信息** → **访问此网站**
 3. PWA 加载，进入 Pair 页
-4. 回 Mac 第三个终端：
-   ```bash
-   curl -sk https://localhost:7823/pair/json
-   ```
-   把输出的 JSON 复制出来。**验证** JSON 里的 `fp` 前 12 字符和 daemon 打印的一致。
-5. 粘贴 JSON 到 iPhone PWA 的 Pair 输入框，点 **Pair**
-6. 会看到 `bed-<project>-claude` 这样的会话 → 点进去
-7. 默认是 chat 视图，顶部切换 chat/raw
-8. Safari → 分享 → **添加到主屏幕**，从此像 app 一样启动
+4. 回 Mac 的菜单栏（`🛏` 图标） → **Pair new device** → **Copy JSON to clipboard**
+   - 或者用 curl：`curl -sk https://localhost:7823/pair/json`
+5. **验证** JSON 里的 `fp` 前 12 字符和 daemon 打印的 fingerprint 前 12 位一致
+6. 粘贴 JSON 到 iPhone PWA 的 Pair 输入框，点 **Pair**
+7. 会看到 `bed-<project>-claude` 这样的会话 → 点进去
+8. 默认是 chat 视图（带 markdown 渲染 + 代码块 copy 按钮），顶部切换 chat/raw
+9. Safari → 分享 → **添加到主屏幕**，从此像 app 一样启动
 
 ### 日常使用
 
@@ -221,10 +229,13 @@ key.pem          # 对应私钥（0600）
 3. daemon 和手机同一个 Wi-Fi 吗？
 
 **我换了 Wi-Fi 后连不上**
-现在 IP 变了，配对时存的 IP 失效。v1 需要重新配对。Phase 5 会加 mDNS (`bridge.local`) 自动处理。
+Daemon 通过 mDNS 广播 `bridge.local`，应该能自动找回来——优先试 `https://bridge.local:7823/`。如果 Safari 对新 IP 的 cert 不认（IP 不在 SAN 里），回到 LAN IP 走一次新的"信任"流程。换到完全不同的 LAN 段需要重新配对（QR 里的 IP 已过期）。
 
 **claude 权限弹窗没反应**
-v1 的 chat 视图没识别权限弹窗（Phase 3 才做）。临时解法：切到 **raw** 视图，用数字键或方向键回答。
+Pattern Spotter 会识别主流的 claude/codex 权限弹窗并在 chat 视图弹 Allow/Deny 卡片。如果卡片没出现（格式不匹配 spotter 的 trigger 正则），切到 **raw** 视图用数字键或方向键回答。遇到没识别的格式欢迎开 issue 并贴 tmux pane 截图。
+
+**菜单栏的 🛏 显示 `🛏‼️`**
+表示连不上 daemon ctl socket。检查 daemon 是否在跑（`launchctl list | grep claude-bed` 或 `ps -ef | grep bridge-daemon`）。
 
 ## Development
 
@@ -248,30 +259,47 @@ go test ./internal/ws/...  # 只测某个包
 ```
 ├── cmd/
 │   ├── bridge-daemon/           主 daemon
+│   │   ├── main.go              wiring: state, certs, WS, mDNS, ctl
+│   │   ├── sessionmgr.go        tmux adapter, spotter wiring, Closed broadcast
+│   │   └── ctl.go               Unix domain socket for menubar
 │   └── wsprobe/                 调试用 WS 客户端
 ├── internal/
 │   ├── auth/                    token 注册表
 │   ├── certs/                   自签证书生成
+│   ├── mdns/                    bridge.local 广播
+│   ├── netwatch/                LAN IP 变化检测
 │   ├── pair/                    /pair 端点 + nonce
 │   ├── state/                   state.json R/W
+│   ├── tmux/spotter/            fenced code blocks + permission prompts
 │   ├── tmuxctl/                 tmux -C 客户端
 │   └── ws/                      WebSocket 帧 + 路由
+├── menubar/                     Swift 菜单栏 helper
+│   ├── Package.swift
+│   └── Sources/ClaudeBedMenubar/main.swift
 ├── pwa/                         静态资产（daemon 发出去）
 │   ├── index.html
 │   ├── app.js                   路由
 │   ├── pair.js                  配对页
 │   ├── ws-client.js             WS 连接 + 重连
 │   ├── terminal.js              Chat + Raw 视图
+│   ├── chat.js                  markdown 渲染器
+│   ├── ansi.js                  ANSI strip + turn classifier
 │   ├── style.css
-│   └── vendor/xterm.min.*       xterm.js 5.3.0
+│   ├── sw.js                    Service Worker
+│   ├── manifest.webmanifest
+│   ├── icons/                   PWA 图标
+│   └── vendor/                  xterm.js / marked / highlight.js
 ├── scripts/
-│   ├── bed                      shell wrapper
-│   ├── build.sh                 构建脚本
-│   └── run.sh                   便利启动脚本
+│   ├── bed                       shell wrapper
+│   ├── build.sh                  构建脚本
+│   ├── run.sh                    便利启动脚本
+│   ├── install.sh                Launch Agent 安装
+│   ├── uninstall.sh
+│   └── com.minionsland.claude-bed.plist
 ├── docs/
 │   └── superpowers/
-│       ├── specs/               设计文档
-│       └── plans/               实施计划（Phase 1-5）
+│       ├── specs/                设计文档
+│       └── plans/                实施计划（Phase 1-5）
 └── go.mod
 ```
 
