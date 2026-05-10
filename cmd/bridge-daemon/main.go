@@ -16,11 +16,11 @@ import (
 
 	qrcode "github.com/skip2/go-qrcode"
 
-	"github.com/mjm/iphone-cli-bridge/internal/auth"
-	"github.com/mjm/iphone-cli-bridge/internal/certs"
-	"github.com/mjm/iphone-cli-bridge/internal/pair"
-	"github.com/mjm/iphone-cli-bridge/internal/state"
-	"github.com/mjm/iphone-cli-bridge/internal/ws"
+	"github.com/Minions-Land/Claude_Bed/internal/auth"
+	"github.com/Minions-Land/Claude_Bed/internal/certs"
+	"github.com/Minions-Land/Claude_Bed/internal/pair"
+	"github.com/Minions-Land/Claude_Bed/internal/state"
+	"github.com/Minions-Land/Claude_Bed/internal/ws"
 )
 
 const version = "0.1.0-dev"

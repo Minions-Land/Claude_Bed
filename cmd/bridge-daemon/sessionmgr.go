@@ -7,8 +7,8 @@ import (
 	"strings"
 	"sync"
 
-	"github.com/mjm/iphone-cli-bridge/internal/tmuxctl"
-	"github.com/mjm/iphone-cli-bridge/internal/ws"
+	"github.com/Minions-Land/Claude_Bed/internal/tmuxctl"
+	"github.com/Minions-Land/Claude_Bed/internal/ws"
 )
 
 // TmuxSM adapts tmux to the ws.SessionManager interface.

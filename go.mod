@@ -1,4 +1,4 @@
-module github.com/mjm/iphone-cli-bridge
+module github.com/Minions-Land/Claude_Bed
 
 go 1.22
 

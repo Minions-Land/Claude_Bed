@@ -8,7 +8,7 @@ import (
 
 	"github.com/gorilla/websocket"
 
-	"github.com/mjm/iphone-cli-bridge/internal/auth"
+	"github.com/Minions-Land/Claude_Bed/internal/auth"
 )
 
 // SessionManager is what the WS handler needs from tmux.

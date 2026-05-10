@@ -8,7 +8,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/mjm/iphone-cli-bridge/internal/auth"
+	"github.com/Minions-Land/Claude_Bed/internal/auth"
 )
 
 func TestPairFlow(t *testing.T) {
