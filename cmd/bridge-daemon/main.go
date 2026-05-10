@@ -18,6 +18,8 @@ import (
 
 	"github.com/Minions-Land/Claude_Bed/internal/auth"
 	"github.com/Minions-Land/Claude_Bed/internal/certs"
+	"github.com/Minions-Land/Claude_Bed/internal/mdns"
+	"github.com/Minions-Land/Claude_Bed/internal/netwatch"
 	"github.com/Minions-Land/Claude_Bed/internal/pair"
 	"github.com/Minions-Land/Claude_Bed/internal/state"
 	"github.com/Minions-Land/Claude_Bed/internal/ws"
@@ -133,6 +135,50 @@ func main() {
 			log.Fatalf("serve: %v", err)
 		}
 	}()
+
+	// mDNS: advertise as `bridge.local` (so iPhones can connect even when
+	// Wi-Fi DHCP changes the Mac's IP). Re-announce on interface changes.
+	var (
+		mdnsStop context.CancelFunc
+	)
+	restartMDNS := func() {
+		if mdnsStop != nil {
+			mdnsStop()
+		}
+		mctx, mcancel := context.WithCancel(context.Background())
+		mdnsStop = mcancel
+		if _, err := mdns.Announce(mctx, st.Port, "iphone-cli-bridge"); err != nil {
+			log.Printf("mDNS announce failed (non-fatal): %v", err)
+		} else {
+			log.Println("mDNS announced as bridge.local")
+		}
+	}
+	restartMDNS()
+	defer func() {
+		if mdnsStop != nil {
+			mdnsStop()
+		}
+	}()
+	go netwatch.Watch(ctx, func(ips []string) {
+		log.Printf("network change: LAN IPs now %v — re-announcing mDNS", ips)
+		restartMDNS()
+	})
+
+	// Unix-domain control socket for the menubar helper.
+	go serveCtl(ctlSockPath(), func(req ctlRequest) ctlResponse {
+		resp := ctlResponse{
+			Enabled:    st.Enabled,
+			ListenAddr: addr,
+			Sessions:   len(sm.List()),
+		}
+		if req.Op == "pair" {
+			resp.NonceForPair = pm.IssueNonce(120 * time.Second)
+			resp.PairHost = firstLAN()
+			resp.PairPort = st.Port
+			resp.PairFP = fp
+		}
+		return resp
+	})
 
 	stop := make(chan os.Signal, 1)
 	signal.Notify(stop, os.Interrupt, syscall.SIGTERM)

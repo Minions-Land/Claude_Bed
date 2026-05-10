@@ -7,6 +7,7 @@ import (
 	"strings"
 	"sync"
 
+	"github.com/Minions-Land/Claude_Bed/internal/tmux/spotter"
 	"github.com/Minions-Land/Claude_Bed/internal/tmuxctl"
 	"github.com/Minions-Land/Claude_Bed/internal/ws"
 )
@@ -23,6 +24,12 @@ type TmuxSM struct {
 
 	mu      sync.Mutex
 	clients map[string]*sessionClient // session name → dedicated control client
+
+	// closedCh is a broadcast channel of session names whose tmux process
+	// signalled %exit / %session-closed. ws.NewHandler subscribes to it via
+	// the Closer interface.
+	closedMu   sync.Mutex
+	closedSubs []chan string
 }
 
 type sessionClient struct {
@@ -86,14 +93,28 @@ func (s *TmuxSM) Subscribe(name string) (<-chan []byte, <-chan ws.SignalPayload,
 			sigCh:   make(chan ws.SignalPayload, 32),
 			cancel:  cancel,
 		}
+		sp := spotter.New()
 		go func() {
 			for ev := range c.Outputs() {
-				// Copy to avoid ownership issues across goroutines.
 				buf := append([]byte(nil), ev.Data...)
 				select {
 				case sc.bytesCh <- buf:
 				default:
-					// drop if consumer is slow — better than blocking PTY
+				}
+				for _, sg := range sp.Feed(buf) {
+					select {
+					case sc.sigCh <- ws.SignalPayload{Kind: sg.Kind, Meta: sg.Meta}:
+					default:
+					}
+				}
+			}
+		}()
+		// Watch tmux control events; when the attached session exits, broadcast.
+		go func() {
+			for ev := range c.Events() {
+				if ev.Type == "exit" || ev.Type == "session-closed" {
+					s.broadcastClosed(name)
+					return
 				}
 			}
 		}()
@@ -151,4 +172,26 @@ func (s *TmuxSM) Resize(name string, cols, rows int) error {
 		return nil
 	}
 	return sc.client.ResizeClient(cols, rows)
+}
+
+// Closed implements ws.Closer. Each caller gets its own channel; the daemon
+// fans out session-closed events to all registered subscribers.
+func (s *TmuxSM) Closed() <-chan string {
+	ch := make(chan string, 8)
+	s.closedMu.Lock()
+	s.closedSubs = append(s.closedSubs, ch)
+	s.closedMu.Unlock()
+	return ch
+}
+
+func (s *TmuxSM) broadcastClosed(name string) {
+	s.closedMu.Lock()
+	subs := append([]chan string(nil), s.closedSubs...)
+	s.closedMu.Unlock()
+	for _, ch := range subs {
+		select {
+		case ch <- name:
+		default:
+		}
+	}
 }

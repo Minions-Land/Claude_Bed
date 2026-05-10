@@ -1,6 +1,7 @@
 // terminal.js — Session view with chat + raw views
 
 import { AttachConn } from './ws-client.js';
+import { createChatRenderer } from './chat.js';
 
 export function initSessionView({ name, wsURL, token }) {
   const rawContainer  = document.getElementById('term');
@@ -16,39 +17,27 @@ export function initSessionView({ name, wsURL, token }) {
   });
   term.open(rawContainer);
 
-  // Lightweight chat renderer: ANSI-strip bytes, append to <pre>.
-  // Markdown rendering is a phase-2 nicety; for phase 1 we just show
-  // plain text so users can verify the stream is intact.
-  const chatPre = document.createElement('pre');
-  chatPre.style.whiteSpace = 'pre-wrap';
-  chatPre.style.fontFamily = 'ui-monospace, monospace';
-  chatPre.style.fontSize = '13px';
-  chatPre.style.margin = '0';
-  chatContainer.appendChild(chatPre);
-
-  function stripAnsi(s) {
-    return s.replace(/\x1b\][^\x07\x1b]*(\x07|\x1b\\)/g, '')
-            .replace(/\x1b\[[0-?]*[ -\/]*[@-~]/g, '')
-            .replace(/\x1b[@-Z\\-_]/g, '');
-  }
+  const chat = createChatRenderer(chatContainer);
 
   let ctrlArmed = false;
   const conn = new AttachConn(wsURL, token, name, {
     onStream: (bytes, { replay } = {}) => {
       if (replay) {
         term.reset();
-        chatPre.textContent = '';
+        chat.clear();
       }
       term.write(bytes);
-      const text = new TextDecoder().decode(bytes);
-      chatPre.textContent += stripAnsi(text);
-      chatContainer.scrollTop = chatContainer.scrollHeight;
+      chat.push(bytes);
     },
+    onSignal: (sig) => chat.signal(sig, (pick) => {
+      // Send chosen digit + Enter. Safe baseline for most claude prompts.
+      conn.sendKeys(String(pick) + '\r');
+    }),
     onClosed: () => {
       term.writeln('\r\n[session closed]');
       setTimeout(() => { location.hash = '#/'; }, 1500);
     },
-    onConn: (state) => { /* could display a banner */ },
+    onConn: (_state) => { /* banner hook */ },
   });
 
   term.onData((data) => {

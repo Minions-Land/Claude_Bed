@@ -10,3 +10,4 @@ bin/
 
 # macOS
 .DS_Store
+menubar/.build/
